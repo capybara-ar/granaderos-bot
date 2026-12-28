@@ -19,8 +19,8 @@ _COUNTRY_ROLES: dict[str, int] = {str(k): int(v) for k, v in config.COUNTRY_ROLE
 
 @dataclass
 class Outcome:
-    needs_user_pick: bool             # True if country is not in COUNTRY_ROLES -> user picks foreigner/diplomat/visitor
-    country_role_key: Optional[str]   # "country:<id>" | None
+    needs_user_pick: bool             # kept for compatibility; always False now
+    country_role_key: Optional[str]   # "country:<id>" | "visitor" | None (mu-only)
     mu_role_key: Optional[str]        # "mu:<id>" | None
     reason: str
 
@@ -31,10 +31,10 @@ def mu_approved(mu_id: Optional[str]) -> bool:
 
 def decide(country_id: Optional[str], mu_id: Optional[str]) -> Outcome:
     """
-    Country and MU are evaluated independently (both require final admin approval):
-    1. MU in MU_ROLES -> proposes that MU's role (`mu:<id>`), otherwise None.
-    2. Nationality in COUNTRY_ROLES -> proposes that country's role (`country:<id>`).
-    3. Nationality not in COUNTRY_ROLES -> user chooses Foreigner / Diplomat / Visitor.
+    Both roles require final admin approval:
+    1. Nationality in COUNTRY_ROLES -> proposes that country's role (`country:<id>`).
+    2. Otherwise, MU in MU_ROLES -> proposes that MU's role (`mu:<id>`), no status role.
+    3. Neither -> proposes Visitor.
     """
     mu_key = f"mu:{mu_id}" if mu_approved(mu_id) else None
 
@@ -46,11 +46,19 @@ def decide(country_id: Optional[str], mu_id: Optional[str]) -> Outcome:
             reason=f"nationality `{country_id}` matches",
         )
 
+    if mu_key:
+        return Outcome(
+            needs_user_pick=False,
+            country_role_key=None,
+            mu_role_key=mu_key,
+            reason=f"MU `{mu_id}` matches (nationality not on the list)",
+        )
+
     return Outcome(
-        needs_user_pick=True,
-        country_role_key=None,
-        mu_role_key=mu_key,
-        reason=f"nationality `{country_id or 'unknown'}` is not on the list",
+        needs_user_pick=False,
+        country_role_key="visitor",
+        mu_role_key=None,
+        reason=f"nationality `{country_id or 'unknown'}` and MU not approved -> visitor",
     )
 
 

@@ -124,7 +124,7 @@ async def log_embed(guild: discord.Guild, title: str, color: int, s: Optional[di
 
 
 async def apply_roles(guild: discord.Guild, discord_id: int, role_keys: list[str]) -> None:
-    """Reemplaza los roles gestionados por los de `role_keys` + Verificado. Lanza excepción si falla."""
+    """Reemplaza los roles gestionados por los de `role_keys` (+ Verificado solo si hay MU verificada)."""
     targets: list[discord.Role] = []
     for rk in role_keys:
         role_id = logic.role_id_for(rk)
@@ -141,13 +141,17 @@ async def apply_roles(guild: discord.Guild, discord_id: int, role_keys: list[str
     target_ids = {t.id for t in targets}
     managed = logic.managed_role_ids()
     remove = [r for r in member.roles if r.id in managed and r.id not in target_ids]
-    if remove:
-        await member.remove_roles(*remove, reason="Verificación WarEra")
     add = [t for t in targets if t not in member.roles]
     if config.ROLE_VERIFIED:
         extra = guild.get_role(config.ROLE_VERIFIED)
-        if extra and extra not in member.roles and extra not in add:
-            add.append(extra)
+        if extra:
+            if any(rk.startswith("mu:") for rk in role_keys):
+                if extra not in member.roles and extra not in add:
+                    add.append(extra)
+            elif extra in member.roles:
+                remove.append(extra)
+    if remove:
+        await member.remove_roles(*remove, reason="Verificación WarEra")
     if add:
         await member.add_roles(*add, reason="Verificación WarEra")
 
@@ -589,7 +593,7 @@ async def handle_check(interaction: discord.Interaction, sid: str) -> None:
 
     await interaction.followup.send("✅ Donación confirmada.", ephemeral=True)
     if not outcome.needs_user_pick:
-        s["requested_role"] = outcome.country_role_key
+        s["requested_role"] = outcome.country_role_key or outcome.mu_role_key
         s["status"] = "awaiting_staff"
         store.save()
         await post_staff_request(interaction.guild, interaction.channel, s)
@@ -632,7 +636,8 @@ async def handle_pick(interaction: discord.Interaction, sid: str, role_key: str)
 
 
 async def post_staff_request(guild: discord.Guild, channel: discord.abc.Messageable, s: dict, note: str = "") -> None:
-    country_lbl = role_label(s["requested_role"], s)
+    requested = s["requested_role"]
+    country_lbl = "—" if requested.startswith("mu:") else role_label(requested, s)
     mu_key = s.get("requested_mu_role")
     mu_lbl = role_label(mu_key, s) if mu_key else "Ninguna aprobada"
     await update_profile_message(
@@ -704,11 +709,11 @@ async def finalize(
     s["status"] = "done"
     store.save()
     roles_desc = ", ".join(role_label(rk, s) for rk in role_keys)
-    if config.ROLE_VERIFIED:
+    if config.ROLE_VERIFIED and any(rk.startswith("mu:") for rk in role_keys):
         roles_desc += f" + {getattr(config, 'ROLE_VERIFIED_NAME', 'Verificado')}"
     mu_key = s.get("requested_mu_role")
     mu_text = role_label(mu_key, s) if mu_key else "Ninguno"
-    country_text = role_label(primary_key, s)
+    country_text = "—" if primary_key.startswith("mu:") else role_label(primary_key, s)
     await update_profile_message(
         guild, s, "approved",
         role_field=("Roles asignados", f"País/Estatus: {country_text}\nMU: {mu_text}"),

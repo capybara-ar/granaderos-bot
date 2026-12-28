@@ -12,8 +12,11 @@ Verifica usuarios **solo** con una donación en el juego y asigna roles según n
 | Caso | Resultado |
 |---|---|
 | Nacionalidad en `COUNTRY_ROLES` | Propone rol de ese país y queda esperando aprobación de un **admin** |
-| Otra nacionalidad | El usuario elige Internacional / Embajador Diplomático / Visitante y queda esperando aprobación de un **admin** |
-| MU en `MU_ROLES` | Se suma el rol de esa MU al aprobar (independiente del país) |
+| Nacionalidad no listada, MU en `MU_ROLES` | Propone rol de esa MU (sin rol de país/estatus) y queda esperando aprobación de un **admin** |
+| Ni país ni MU verificada | Propone Visitante y queda esperando aprobación de un **admin** |
+| MU en `MU_ROLES` (con país aprobado) | Se suma el rol de esa MU al rol del país |
+
+El rol `ROLE_VERIFIED` (Verificado) solo se asigna si el jugador pertenece a una MU de `MU_ROLES`. El admin igual puede asignar manualmente Internacional / Embajador Diplomático / Visitante desde los botones del ticket.
 
 El ticket se renombra (`applying-` → `approved-` / `denied-`), se cierra solo y todo queda en el canal de logs (privado solo para admins).
 Una cuenta de WarEra solo puede vincularse a un Discord. Los tickets vencen a los 15 min (48 h esperando al admin).
